@@ -1,0 +1,130 @@
+/**
+ * 全局样式：基础重置、通用布局类、滚动条美化与过渡动画。
+ */
+
+* {
+  box-sizing: border-box;
+}
+
+html,
+body,
+#app {
+  height: 100%;
+  margin: 0;
+  padding: 0;
+}
+
+body {
+  font-family: 'PingFang SC', 'Microsoft YaHei', 'Helvetica Neue', Arial, sans-serif;
+  font-size: 14px;
+  line-height: 1.6;
+  color: var(--aec-text);
+  background-color: var(--aec-bg);
+  -webkit-font-smoothing: antialiased;
+}
+
+a {
+  color: var(--aec-primary);
+  text-decoration: none;
+}
+
+a:hover {
+  color: var(--aec-primary-dark);
+}
+
+img {
+  max-width: 100%;
+}
+
+/* 通用页面容器 */
+.aec-page {
+  display: flex;
+  flex-direction: column;
+  gap: var(--aec-space-md);
+  padding: var(--aec-space-lg);
+  min-height: 100%;
+}
+
+.aec-page-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--aec-space-md);
+  flex-wrap: wrap;
+}
+
+.aec-page-title {
+  margin: 0;
+  font-size: 20px;
+  font-weight: 600;
+  color: var(--aec-text);
+}
+
+.aec-page-subtitle {
+  margin: var(--aec-space-xs) 0 0;
+  font-size: 13px;
+  color: var(--aec-text-secondary);
+}
+
+/* 卡片容器 */
+.aec-card {
+  padding: var(--aec-space-lg);
+  background: var(--aec-card-bg);
+  border: 1px solid var(--aec-border);
+  border-radius: var(--aec-radius);
+  box-shadow: var(--aec-shadow-sm);
+}
+
+.aec-empty {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: var(--aec-space-xl) 0;
+}
+
+.aec-flex-between {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--aec-space-sm);
+}
+
+.aec-flex {
+  display: flex;
+  align-items: center;
+  gap: var(--aec-space-sm);
+}
+
+.aec-text-secondary {
+  color: var(--aec-text-secondary);
+}
+
+/* 滚动条美化 */
+::-webkit-scrollbar {
+  width: 8px;
+  height: 8px;
+}
+
+::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+::-webkit-scrollbar-thumb {
+  background: rgba(107, 138, 253, 0.28);
+  border-radius: 8px;
+}
+
+::-webkit-scrollbar-thumb:hover {
+  background: rgba(107, 138, 253, 0.5);
+}
+
+/* 过渡动画 */
+.aec-fade-enter-active,
+.aec-fade-leave-active {
+  transition: opacity 0.2s ease;
+}
+
+.aec-fade-enter-from,
+.aec-fade-leave-to {
+  opacity: 0;
+}

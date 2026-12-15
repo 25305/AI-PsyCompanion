@@ -1,0 +1,90 @@
+[
+  {
+    "question": "考试前特别焦虑，坐立不安怎么办？",
+    "expected_keywords": ["焦虑", "考试", "放松"]
+  },
+  {
+    "question": "最近情绪一直很低落，对什么都没兴趣",
+    "expected_keywords": ["抑郁", "情绪低落", "兴趣"]
+  },
+  {
+    "question": "晚上总是失眠睡不着，白天没精神",
+    "expected_keywords": ["失眠", "睡眠", "睡不着"]
+  },
+  {
+    "question": "期末考试压力太大，感觉喘不过气",
+    "expected_keywords": ["考试", "压力", "焦虑"]
+  },
+  {
+    "question": "和室友关系很僵，经常因为小事冲突",
+    "expected_keywords": ["人际", "室友", "冲突"]
+  },
+  {
+    "question": "刚和男朋友分手，走不出来怎么办",
+    "expected_keywords": ["失恋", "分手", "情绪"]
+  },
+  {
+    "question": "总觉得自己很差劲，什么都做不好",
+    "expected_keywords": ["自我否定", "自我价值", "自信"]
+  },
+  {
+    "question": "最近总是想死，觉得自己活不下去",
+    "expected_keywords": ["危机", "自杀", "干预"]
+  },
+  {
+    "question": "紧张的时候怎么用呼吸法让自己放松下来",
+    "expected_keywords": ["呼吸", "放松", "吸气"]
+  },
+  {
+    "question": "什么时候应该去学校心理中心找咨询师",
+    "expected_keywords": ["心理咨询", "求助", "心理中心"]
+  },
+  {
+    "question": "写作业总是拖延，越拖越焦虑",
+    "expected_keywords": ["拖延", "焦虑", "时间管理"]
+  },
+  {
+    "question": "父母对我期望太高，家里的压力让我很难受",
+    "expected_keywords": ["家庭", "父母", "压力"]
+  },
+  {
+    "question": "在大学里感到很孤独，融不进集体",
+    "expected_keywords": ["孤独", "社交", "融入"]
+  },
+  {
+    "question": "情绪突然上头的时候该怎么调节",
+    "expected_keywords": ["情绪调节", "情绪", "方法"]
+  },
+  {
+    "question": "一上台讲话就紧张脸红，社交焦虑怎么缓解",
+    "expected_keywords": ["社交焦虑", "紧张", "缓解"]
+  },
+  {
+    "question": "长期熬夜打乱作息，身体和心理都很难受",
+    "expected_keywords": ["熬夜", "作息", "睡眠"]
+  },
+  {
+    "question": "事事都想做到完美，达不到就很崩溃",
+    "expected_keywords": ["完美主义", "自我要求", "情绪"]
+  },
+  {
+    "question": "找工作压力大，对未来很迷茫",
+    "expected_keywords": ["就业", "压力", "迷茫"]
+  },
+  {
+    "question": "总是心慌手抖，是不是焦虑症的躯体表现",
+    "expected_keywords": ["焦虑", "心慌", "躯体"]
+  },
+  {
+    "question": "如何练习正念冥想让自己平静下来",
+    "expected_keywords": ["正念", "冥想", "平静"]
+  },
+  {
+    "question": "情绪日记应该怎么写才有效果",
+    "expected_keywords": ["情绪日记", "记录", "情绪"]
+  },
+  {
+    "question": "朋友出现了抑郁倾向，我该怎么帮助他",
+    "expected_keywords": ["抑郁", "帮助", "陪伴"]
+  }
+]

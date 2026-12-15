@@ -1,0 +1,56 @@
+# ---------- 环境变量（保留 .env.example） ----------
+.env
+*.env
+!.env.example
+backend/.env
+frontend/.env.local
+
+# ---------- Python ----------
+__pycache__/
+*.py[cod]
+*.egg-info/
+.venv/
+venv/
+env/
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+.coverage
+htmlcov/
+
+# ---------- Node / 前端 ----------
+node_modules/
+dist/
+dist-ssr/
+*.local
+.pnpm-store/
+.vite/
+
+# ---------- IDE ----------
+.idea/
+.vscode/
+*.iml
+*.swp
+
+# ---------- 日志 ----------
+logs/
+*.log
+
+# ---------- 上传与音频（避免提交真实数据） ----------
+uploads/
+backend/uploads/
+*.mp3
+*.wav
+*.m4a
+*.webm
+
+# ---------- 数据库备份 ----------
+*.sql.bak
+*.dump
+*.zip
+database/backup/
+
+# ---------- 系统文件 ----------
+.DS_Store
+Thumbs.db
+desktop.ini

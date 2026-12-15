@@ -1,0 +1,38 @@
+/**
+ * 全局设计变量：颜色、圆角、阴影与间距。
+ * 所有页面样式统一引用这里的 CSS 变量，避免写死色值。
+ */
+
+:root {
+  /* 主色与功能色 */
+  --aec-primary: #6b8afd;
+  --aec-primary-light: #a9bcfd;
+  --aec-primary-dark: #4a6be0;
+  --aec-primary-soft: rgba(107, 138, 253, 0.12);
+  --aec-success: #4caf7d;
+  --aec-warning: #e6a23c;
+  --aec-danger: #e56a6a;
+  --aec-info: #909399;
+
+  /* 文本与背景 */
+  --aec-text: #2f3542;
+  --aec-text-secondary: #7a8290;
+  --aec-text-placeholder: #b3b9c5;
+  --aec-border: #e8ebf2;
+  --aec-bg: #f5f7fb;
+  --aec-card-bg: #ffffff;
+
+  /* 形状与阴影 */
+  --aec-radius: 12px;
+  --aec-radius-sm: 8px;
+  --aec-radius-lg: 18px;
+  --aec-shadow: 0 6px 24px rgba(107, 138, 253, 0.12);
+  --aec-shadow-sm: 0 2px 8px rgba(47, 53, 66, 0.06);
+
+  /* 间距 */
+  --aec-space-xs: 4px;
+  --aec-space-sm: 8px;
+  --aec-space-md: 16px;
+  --aec-space-lg: 24px;
+  --aec-space-xl: 32px;
+}
