@@ -38,7 +38,18 @@ class KnowledgeSearchTool(BaseTool):
                         "source": getattr(item, "source", None),
                     }
                 )
-            # TODO: 命中率过低时可回退到关键词检索或返回兜底话术
+            # 命中为空时给出兜底话术，避免 Agent 生成"资料里没有提到"的机械回复
+            if not rows:
+                return jsonable(
+                    {
+                        "count": 0,
+                        "items": [],
+                        "fallback": (
+                            "知识库暂未检索到直接相关的资料，"
+                            "可以先用倾听与共情回应，或引导用户描述更多细节后再检索。"
+                        ),
+                    }
+                )
             return jsonable({"count": len(rows), "items": rows})
         finally:
             db.close()

@@ -3,6 +3,7 @@
 from pydantic import BaseModel, Field
 
 from app.agents.tools.base_tool import BaseTool, jsonable
+from app.voice.tts_client import TTSClient
 
 
 class BreathingExerciseArgs(BaseModel):
@@ -53,19 +54,35 @@ class BreathingExerciseTool(BaseTool):
             },
         ]
 
-        return jsonable(
-            {
-                "name": "4-7-8 呼吸放松法",
-                "cycles": cycles,
-                "seconds_per_cycle": single_round,
-                "total_seconds": single_round * cycles,
-                "steps": steps,
-                "guide": (
-                    "找个舒服的姿势坐好，舌尖轻抵上颚，用鼻子吸气 4 秒，屏息 7 秒，"
-                    "再用嘴缓慢呼气 8 秒，这就是一轮。"
-                    f"建议连续做 {cycles} 轮，全程约 {single_round * cycles} 秒。"
-                ),
-                "note": "若过程中出现头晕或不适，请立即停止并恢复自然呼吸。",
-                # TODO: with_sound=True 时返回 TTS 音频地址（对接 app.voice.tts_client）
-            }
-        )
+        payload = {
+            "name": "4-7-8 呼吸放松法",
+            "cycles": cycles,
+            "seconds_per_cycle": single_round,
+            "total_seconds": single_round * cycles,
+            "steps": steps,
+            "guide": (
+                "找个舒服的姿势坐好，舌尖轻抵上颚，用鼻子吸气 4 秒，屏息 7 秒，"
+                "再用嘴缓慢呼气 8 秒，这就是一轮。"
+                f"建议连续做 {cycles} 轮，全程约 {single_round * cycles} 秒。"
+            ),
+            "note": "若过程中出现头晕或不适，请立即停止并恢复自然呼吸。",
+        }
+
+        # 语音引导：TTS 已配置时返回可调用的合成接口，未配置时明确说明原因
+        if args.get("with_sound"):
+            tts = TTSClient()
+            payload["audio"] = (
+                {
+                    "available": True,
+                    "endpoint": "/api/v1/voice/synthesize",
+                    "voice": tts.voice,
+                    "text": payload["guide"],
+                }
+                if tts.available
+                else {
+                    "available": False,
+                    "reason": "语音合成服务未配置，请在 .env 中填写 TTS_BASE_URL 与 TTS_API_KEY",
+                }
+            )
+
+        return jsonable(payload)

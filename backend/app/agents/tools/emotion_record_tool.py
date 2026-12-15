@@ -35,8 +35,9 @@ class EmotionRecordTool(BaseTool):
             result = service.analyze(args["content"])
             record = None
             if args.get("user_id"):
+                # save_record 内部会在 risk_level=high 时自动生成预警提醒
                 record = service.save_record(int(args["user_id"]), result, source="chat")
-            # TODO: 高风险结果可额外触发预警通知
+            risk_level = getattr(result, "risk_level", None)
             return jsonable(
                 {
                     "record_id": getattr(record, "id", None),
@@ -44,7 +45,8 @@ class EmotionRecordTool(BaseTool):
                     "intensity": getattr(result, "intensity", None),
                     "stress_source": getattr(result, "stress_source", None),
                     "support_need": getattr(result, "support_need", None),
-                    "risk_level": getattr(result, "risk_level", None),
+                    "risk_level": risk_level,
+                    "risk_notified": risk_level == "high",
                     "reason": getattr(result, "reason", None),
                 }
             )

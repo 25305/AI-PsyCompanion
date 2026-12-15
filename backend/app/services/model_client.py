@@ -53,13 +53,20 @@ class ModelClient:
         messages: List[dict],
         temperature: Optional[float] = None,
         stream: bool = False,
+        tools: Optional[List[dict]] = None,
+        tool_choice: str = "auto",
     ) -> dict:
-        return {
+        payload = {
             "model": self.model,
             "messages": messages,
             "temperature": self.temperature if temperature is None else temperature,
             "stream": stream,
         }
+        # function calling：仅在显式传入工具定义时附加，保持普通对话请求干净
+        if tools:
+            payload["tools"] = tools
+            payload["tool_choice"] = tool_choice
+        return payload
 
     def _ensure_available(self) -> None:
         """校验配置，未配置时抛业务异常。"""
@@ -69,13 +76,13 @@ class ModelClient:
             )
 
     @staticmethod
-    def _extract_content(data: dict) -> str:
-        """从非流式响应中取出文本内容。"""
+    def _extract_message(data: dict) -> dict:
+        """取出非流式响应中的完整 message（含 tool_calls）。"""
         choices = (data or {}).get("choices") or []
         if not choices:
-            return ""
+            return {}
         message = choices[0].get("message") or {}
-        return (message.get("content") or "").strip()
+        return message if isinstance(message, dict) else {}
 
     @staticmethod
     def _parse_sse_line(line: str) -> str:
@@ -96,8 +103,17 @@ class ModelClient:
         return delta.get("content") or ""
 
     # ---------- 对话 ----------
-    async def chat(self, messages: List[dict], temperature: Optional[float] = None) -> str:
-        """非流式对话，返回完整回复文本。"""
+    async def chat_raw(
+        self,
+        messages: List[dict],
+        temperature: Optional[float] = None,
+        tools: Optional[List[dict]] = None,
+        tool_choice: str = "auto",
+    ) -> dict:
+        """非流式对话，返回完整 message（含 content 与 tool_calls）。
+
+        传入 ``tools`` 时即可用于 function calling，由模型决定调用哪个工具。
+        """
         self._ensure_available()
         last_error: Optional[Exception] = None
 
@@ -107,10 +123,16 @@ class ModelClient:
                     response = await client.post(
                         self._endpoint(),
                         headers=self._headers(),
-                        json=self._payload(messages, temperature, stream=False),
+                        json=self._payload(
+                            messages,
+                            temperature,
+                            stream=False,
+                            tools=tools,
+                            tool_choice=tool_choice,
+                        ),
                     )
                 response.raise_for_status()
-                return self._extract_content(response.json())
+                return self._extract_message(response.json())
             except httpx.TimeoutException as exc:
                 last_error = exc
                 logger.warning("大模型调用超时（第 %s 次）", attempt + 1)
@@ -121,6 +143,9 @@ class ModelClient:
                 # 鉴权类错误重试无意义
                 if status_code in (401, 403):
                     raise AppException("大模型鉴权失败，请检查 MODEL_API_KEY 是否正确") from exc
+                # 部分服务不支持 tools 字段，直接失败以便上层降级
+                if status_code == 400 and tools:
+                    raise AppException("当前模型不支持工具调用") from exc
             except httpx.HTTPError as exc:
                 last_error = exc
                 logger.warning("大模型请求失败（第 %s 次）: %s", attempt + 1, exc)
@@ -129,6 +154,11 @@ class ModelClient:
                 logger.warning("大模型响应解析失败: %s", exc)
 
         raise AppException(f"大模型服务暂不可用: {last_error}")
+
+    async def chat(self, messages: List[dict], temperature: Optional[float] = None) -> str:
+        """非流式对话，返回完整回复文本。"""
+        message = await self.chat_raw(messages, temperature=temperature)
+        return (message.get("content") or "").strip()
 
     async def stream_chat(
         self,

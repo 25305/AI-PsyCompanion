@@ -9,7 +9,7 @@
 
 import json
 import re
-from datetime import datetime
+from datetime import datetime, timedelta
 from typing import Any, Dict, List, Optional
 
 from sqlalchemy.orm import Session
@@ -17,12 +17,23 @@ from sqlalchemy.orm import Session
 from app.core.config import settings
 from app.core.exceptions import BadRequestError, NotFoundError, PermissionDeniedError
 from app.core.logging import get_logger
-from app.models import EmotionRecord
+from app.models import EmotionRecord, Reminder
 from app.repositories.emotion_repository import EmotionRepository
+from app.repositories.reminder_repository import ReminderRepository
 from app.schemas.emotion import EmotionResult
 from app.services import build_model, normalize_page, run_sync
 
 logger = get_logger("app.services.emotion")
+
+# 高风险预警提醒的标题（去重与展示都用它）
+RISK_ALERT_TITLE = "心理支持提醒：请及时联系校内心理咨询中心"
+# 预警提醒的触发时间：生成后 1 小时
+RISK_ALERT_DELAY_HOURS = 1
+# 提醒内容（不写入任何对话原文，避免隐私扩散）
+RISK_ALERT_CONTENT = (
+    "系统检测到你近期的情绪表达需要更多关注。校内心理咨询中心可预约免费一对一咨询，"
+    "也可拨打全国心理援助热线 12356；如情况紧急请立即拨打 120 或 110。"
+)
 
 # ---------- 关键词规则表 ----------
 # TODO: 规则表可迁移到配置文件，便于运营同学维护
@@ -126,6 +137,7 @@ class EmotionService:
     def __init__(self, db: Optional[Session] = None) -> None:
         self.db = db
         self.emotion_repo = EmotionRepository(db) if db is not None else None
+        self.reminder_repo = ReminderRepository(db) if db is not None else None
 
     # ---------- 分析 ----------
     def analyze(self, text: str) -> EmotionResult:
@@ -229,8 +241,89 @@ class EmotionService:
             "source": source,
             "recorded_at": datetime.now(),
         }
-        # TODO: risk_level 命中 high 时写入预警表并通知校内心理中心
-        return self.emotion_repo.create(build_model(EmotionRecord, data))
+        record = self.emotion_repo.create(build_model(EmotionRecord, data))
+
+        # 高风险自动预警：命中 high 时生成求助提醒（失败不影响记录主流程）
+        if getattr(result, "risk_level", "none") == "high":
+            try:
+                self.raise_risk_alert(
+                    user_id=user_id,
+                    result=result,
+                    source=source,
+                    conversation_id=conversation_id,
+                    message_id=message_id,
+                )
+            except Exception as exc:
+                self.db.rollback()
+                logger.warning("高风险预警生成失败: %s", exc)
+
+        return record
+
+    # ---------- 高风险预警 ----------
+    def raise_risk_alert(
+        self,
+        user_id: int,
+        result: EmotionResult,
+        source: str = "chat",
+        conversation_id: Optional[int] = None,
+        message_id: Optional[int] = None,
+    ) -> Optional[int]:
+        """高风险预警：写审计日志 + 为用户生成一条求助提醒。
+
+        设计说明：
+        1. 数据库无独立的预警表，预警通过 ``reminders``（remind_type=custom）落地，
+           避免新增表结构，同时可被前端提醒接口直接读取；
+        2. 日志只记录用户 ID、来源与消息 ID，**不记录对话原文**，符合隐私约束；
+        3. 同一用户存在未处理的同类提醒时不重复创建，避免刷屏。
+        """
+        if user_id is None:
+            return None
+        if getattr(result, "risk_level", "none") != "high":
+            return None
+
+        logger.warning(
+            "高风险情绪预警: user=%s source=%s conversation=%s message=%s emotion=%s",
+            user_id,
+            source,
+            conversation_id,
+            message_id,
+            getattr(result, "emotion", None),
+        )
+
+        if self.reminder_repo is None:
+            return None
+        if self._has_pending_alert(user_id):
+            logger.info("用户 %s 已存在未处理的预警提醒，跳过重复创建", user_id)
+            return None
+
+        reminder = self.reminder_repo.create(
+            build_model(
+                Reminder,
+                {
+                    "user_id": int(user_id),
+                    "title": RISK_ALERT_TITLE,
+                    "content": RISK_ALERT_CONTENT,
+                    "remind_type": "custom",
+                    "remind_at": datetime.now() + timedelta(hours=RISK_ALERT_DELAY_HOURS),
+                    "repeat_rule": "none",
+                    "status": "pending",
+                },
+            )
+        )
+        return getattr(reminder, "id", None)
+
+    def _has_pending_alert(self, user_id: int) -> bool:
+        """判断用户是否已有未处理的预警提醒。"""
+        if self.reminder_repo is None:
+            return False
+        try:
+            items, _ = normalize_page(
+                self.reminder_repo.list_by_user(int(user_id), status="pending")
+            )
+        except Exception as exc:
+            logger.warning("查询预警提醒失败: %s", exc)
+            return False
+        return any(getattr(item, "title", "") == RISK_ALERT_TITLE for item in items)
 
     def list_records(self, user, page: int = 1, page_size: int = 10):
         """当前用户的情绪记录分页列表。"""

@@ -1,6 +1,6 @@
 """TTS 语音合成客户端。"""
 
-from typing import Optional
+from typing import AsyncIterator, Optional
 
 import httpx
 
@@ -9,6 +9,9 @@ from app.core.exceptions import AppException, ModelNotConfiguredError
 from app.core.logging import get_logger
 
 logger = get_logger("app.voice.tts")
+
+# 流式返回时的默认分片大小（字节）
+STREAM_CHUNK_SIZE = 4096
 
 
 class TTSClient:
@@ -73,3 +76,56 @@ class TTSClient:
         if not audio:
             raise AppException("语音合成返回空音频")
         return audio
+
+    async def stream_synthesize(
+        self,
+        text: str,
+        voice: Optional[str] = None,
+        chunk_size: int = STREAM_CHUNK_SIZE,
+    ) -> AsyncIterator[bytes]:
+        """边合成边返回音频分片。
+
+        约定请求 ``{TTS_BASE_URL}/tts/stream`` 返回音频流；若服务只实现一次性合成，
+        上层（``app.voice.streaming``）会捕获异常并回退到 :meth:`synthesize`。
+        """
+        if not self.available:
+            raise ModelNotConfiguredError(
+                "语音合成服务未配置，请先在 .env 中填写 TTS_BASE_URL 与 TTS_API_KEY"
+            )
+
+        content = (text or "").strip()
+        if not content:
+            raise AppException("待合成的文本不能为空")
+
+        size = max(512, int(chunk_size or STREAM_CHUNK_SIZE))
+        try:
+            async with httpx.AsyncClient(timeout=self.timeout_seconds) as client:
+                async with client.stream(
+                    "POST",
+                    f"{self.base_url}/tts/stream",
+                    headers={
+                        "Authorization": f"Bearer {self.api_key}",
+                        "Content-Type": "application/json",
+                    },
+                    json={
+                        "text": content,
+                        "voice": voice or self.voice,
+                        "format": "mp3",
+                        "stream": True,
+                    },
+                ) as response:
+                    if response.status_code >= 400:
+                        await response.aread()
+                        raise AppException(
+                            f"语音合成流式接口异常（HTTP {response.status_code}）"
+                        )
+                    async for chunk in response.aiter_bytes(size):
+                        if chunk:
+                            yield chunk
+        except AppException:
+            raise
+        except httpx.TimeoutException as exc:
+            raise AppException("语音合成流式请求超时，请稍后重试") from exc
+        except httpx.HTTPError as exc:
+            logger.warning("语音合成流式请求失败: %s", exc)
+            raise AppException(f"语音合成流式请求失败: {exc}") from exc

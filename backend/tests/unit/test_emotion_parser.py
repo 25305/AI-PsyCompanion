@@ -103,3 +103,66 @@ def test_analyze_support_need_default(service):
 def test_clamp_intensity(service, raw, expected):
     """强度归一化到 0—1 并保留两位小数。"""
     assert service._clamp_intensity(raw) == expected
+
+
+class TestHighRiskAlert:
+    """高风险预警：命中 high 生成求助提醒，普通情绪不触发，且同用户不重复。"""
+
+    @staticmethod
+    def _create_user(db) -> object:
+        from app.core.security import hash_password
+        from app.models import User
+
+        user = User(
+            username="risk_alert_user",
+            password_hash=hash_password("Passw0rd123"),
+            nickname="测试用户",
+            role="student",
+        )
+        db.add(user)
+        db.commit()
+        db.refresh(user)
+        return user
+
+    def test_high_risk_creates_single_reminder(self, db):
+        from app.models import Reminder
+        from app.schemas.emotion import EmotionResult
+        from app.services.emotion_service import RISK_ALERT_TITLE
+
+        user = self._create_user(db)
+        service = EmotionService(db)
+        high = EmotionResult(emotion="抑郁", intensity=1.0, risk_level="high", reason="测试")
+
+        service.save_record(user.id, high, source="chat")
+        reminders = db.query(Reminder).filter(Reminder.user_id == user.id).all()
+        assert len(reminders) == 1
+        assert reminders[0].title == RISK_ALERT_TITLE
+        assert reminders[0].status == "pending"
+
+        # 重复命中不重复创建（去重）
+        service.save_record(user.id, high, source="chat")
+        assert db.query(Reminder).filter(Reminder.user_id == user.id).count() == 1
+
+    def test_normal_emotion_does_not_alert(self, db):
+        from app.models import Reminder
+        from app.schemas.emotion import EmotionResult
+
+        user = self._create_user(db)
+        EmotionService(db).save_record(
+            user.id,
+            EmotionResult(emotion="平静", intensity=0.3, risk_level="none"),
+            source="chat",
+        )
+        assert db.query(Reminder).filter(Reminder.user_id == user.id).count() == 0
+
+    def test_raise_risk_alert_ignores_non_high(self, db):
+        from app.schemas.emotion import EmotionResult
+
+        user = self._create_user(db)
+        service = EmotionService(db)
+        assert (
+            service.raise_risk_alert(
+                user.id, EmotionResult(emotion="焦虑", intensity=0.6, risk_level="medium")
+            )
+            is None
+        )

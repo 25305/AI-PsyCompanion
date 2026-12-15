@@ -33,12 +33,22 @@ def build_companion_messages(
     """组装陪伴对话的 messages。
 
     :param content: 用户本轮输入
-    :param history: 历史消息 [{"role": "user"/"assistant", "content": "..."}]
+    :param history: 历史消息 [{"role": "user"/"assistant"/"system", "content": "..."}]
+                    role=system 的条目视为更早对话的摘要，会并入系统提示词
     :param references: 知识库检索结果 [{"title": ..., "content": ...}]
     :param emotion_hint: 情绪预判结果，如 "焦虑 / 强度 7"
     :param risk_level: 风险等级 low / medium / high
     """
     system_parts = [COMPANION_SYSTEM_PROMPT, RISK_SYSTEM_PROMPT]
+
+    # 早前对话摘要（由 ChatService 压缩生成）作为长程记忆参与提示词
+    summary_blocks = [
+        (item.get("content") or "").strip()
+        for item in (history or [])
+        if (item.get("role") or "").lower() == "system" and (item.get("content") or "").strip()
+    ]
+    if summary_blocks:
+        system_parts.append("【更早的对话记忆】\n" + "\n".join(summary_blocks[-2:]))
 
     if emotion_hint:
         system_parts.append(

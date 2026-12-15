@@ -46,7 +46,45 @@ class EmotionStatsTool(BaseTool):
             category_data = (
                 category.model_dump() if hasattr(category, "model_dump") else dict(category or {})
             )
-            # TODO: 增加同比 / 环比与异常波动检测
-            return jsonable({"trend": trend_data, "category": category_data})
+            return jsonable(
+                {
+                    "trend": trend_data,
+                    "category": category_data,
+                    "change": self._analyze_change(trend_data),
+                }
+            )
         finally:
             db.close()
+
+    @staticmethod
+    def _analyze_change(trend: dict) -> dict:
+        """对趋势做环比分析：比较区间前半段与后半段的平均情绪得分。"""
+        points = (trend or {}).get("points") or []
+        scores = [
+            float(point.get("score") or 0)
+            for point in points
+            if isinstance(point, dict) and int(point.get("count") or 0) > 0
+        ]
+        if len(scores) < 2:
+            return {"available": False, "message": "有效记录不足，暂不做环比分析"}
+
+        middle = len(scores) // 2
+        earlier = sum(scores[:middle]) / max(len(scores[:middle]), 1)
+        later = sum(scores[middle:]) / max(len(scores[middle:]), 1)
+        delta = round(later - earlier, 2)
+
+        if delta <= -0.5:
+            direction, advice = "down", "近期情绪得分下降，建议多关注并主动关心用户状态。"
+        elif delta >= 0.5:
+            direction, advice = "up", "近期情绪得分有所回升，可以给予肯定与鼓励。"
+        else:
+            direction, advice = "flat", "近期情绪基本平稳，可继续保持陪伴与记录。"
+
+        return {
+            "available": True,
+            "earlier_avg": round(earlier, 2),
+            "later_avg": round(later, 2),
+            "delta": delta,
+            "direction": direction,
+            "advice": advice,
+        }
