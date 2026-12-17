@@ -86,6 +86,8 @@ def create_diary(
     db: DbSession = Depends(get_db),
 ):
     check_mood(body.mood_type)
+    if not body.content.strip():
+        raise bad_request("日记内容不能为空")
     d = MoodDiary(
         user_id=user.id,
         title=body.title.strip(),
@@ -149,6 +151,8 @@ def update_diary(
     if body.title is not None:
         d.title = body.title.strip()
     if body.content is not None:
+        if not body.content.strip():
+            raise bad_request("日记内容不能为空")
         d.content = body.content.strip()
     if body.mood_type is not None:
         check_mood(body.mood_type)

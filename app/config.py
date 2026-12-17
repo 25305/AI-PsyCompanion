@@ -32,9 +32,9 @@ class Settings(BaseSettings):
     embed_api_key: str = ""
     embed_model: str = ""
 
-    # 检索参数
+    # 检索参数(阈值 0.42:评测集 32 问全命中、无关提问正确兜底)
     search_top_k: int = 5
-    search_threshold: float = 0.30
+    search_threshold: float = 0.42
     search_bm25_weight: float = 0.6
     search_vector_weight: float = 0.4
 

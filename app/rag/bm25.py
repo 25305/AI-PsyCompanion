@@ -1,11 +1,20 @@
 """BM25 关键词检索(任务 3-08 的"关键词检索"部分)。"""
 import math
+import re
 
 import jieba
 
+_CJK = re.compile(r"[\u4e00-\u9fff]")
+
 
 def tokenize(text: str) -> list[str]:
-    return [w.strip() for w in jieba.cut(text) if w.strip()]
+    """jiéba 分词,过滤标点与空白(保留汉字/字母/数字)。"""
+    out = []
+    for w in jieba.cut(text):
+        w = w.strip()
+        if w and (_CJK.search(w) or w.isalnum()):
+            out.append(w)
+    return out
 
 
 class BM25:

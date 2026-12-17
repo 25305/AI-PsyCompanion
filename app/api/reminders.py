@@ -67,6 +67,8 @@ def create_reminder(
 ):
     if body.repeat_type not in REPEAT_TYPES:
         raise bad_request("repeat_type 只能是 none、daily 或 weekly")
+    if not body.title.strip():
+        raise bad_request("提醒标题不能为空")
     r = Reminder(
         user_id=user.id,
         title=body.title.strip(),

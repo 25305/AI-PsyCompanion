@@ -14,7 +14,8 @@ from sqlalchemy.orm import Session as DbSession
 
 from ..config import settings
 from ..core.deps import get_current_user
-from ..database import SessionLocal, get_db
+from ..core.errors import bad_request
+from ..database import get_db
 from ..models import Message, User
 from ..rag.index import FALLBACK_TIP, knowledge_index
 from .sessions import get_owned_session
@@ -89,6 +90,8 @@ def chat(
     db: DbSession = Depends(get_db),
 ):
     s = get_owned_session(db, body.session_id, user)
+    if not body.content.strip():
+        raise bad_request("消息内容不能为空")
     db.add(Message(session_id=s.id, user_id=user.id, role="user", content=body.content.strip()))
     db.commit()
 
@@ -99,7 +102,7 @@ def chat(
     use_llm = bool(settings.llm_base_url and settings.llm_api_key and settings.llm_model)
 
     def gen():
-        db2 = SessionLocal()
+        # 使用请求注入的会话:依赖的退出逻辑在流式响应结束后才执行,会话在流期间保持打开
         full_reply = ""
         message_id = None
         try:
@@ -114,29 +117,25 @@ def chat(
                 content=full_reply,
                 referenced_chunks=citations if citations else None,
             )
-            db2.add(assistant)
-            db2.commit()
-            db2.refresh(assistant)
+            db.add(assistant)
+            db.commit()
+            db.refresh(assistant)
             message_id = assistant.id
         except Exception as exc:  # 流中断也要尽量落库
-            try:
-                if full_reply:
-                    assistant = Message(
-                        session_id=s.id,
-                        user_id=user.id,
-                        role="assistant",
-                        content=full_reply + f"\n\n[流式输出中断: {type(exc).__name__}]",
-                        referenced_chunks=citations if citations else None,
-                    )
-                    db2.add(assistant)
-                    db2.commit()
-                    db2.refresh(assistant)
-                    message_id = assistant.id
-                yield sse({"type": "error", "message": f"生成失败: {type(exc).__name__}"})
-            finally:
-                db2.close()
+            if full_reply:
+                assistant = Message(
+                    session_id=s.id,
+                    user_id=user.id,
+                    role="assistant",
+                    content=full_reply + f"\n\n[流式输出中断: {type(exc).__name__}]",
+                    referenced_chunks=citations if citations else None,
+                )
+                db.add(assistant)
+                db.commit()
+                db.refresh(assistant)
+                message_id = assistant.id
+            yield sse({"type": "error", "message": f"生成失败: {type(exc).__name__}"})
             return
-        db2.close()
         yield sse({"type": "done", "message_id": message_id, "citations": citations, "fallback": fallback})
 
     return StreamingResponse(

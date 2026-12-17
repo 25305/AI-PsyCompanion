@@ -169,6 +169,8 @@ def create_message(
     s = get_owned_session(db, session_id, user)
     if body.role not in ("user", "assistant"):
         raise bad_request("role 只能是 user 或 assistant")
+    if not body.content.strip():
+        raise bad_request("消息内容不能为空")
     m = Message(session_id=s.id, user_id=user.id, role=body.role, content=body.content.strip())
     db.add(m)
     db.commit()
