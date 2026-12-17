@@ -110,7 +110,7 @@ def list_resources(
     db: Session = Depends(get_db),
 ) -> dict:
     """分页查询全部资源（含未上架）。"""
-    items, total = ResourceService(db).list(page, page_size, category=category, keyword=keyword)
+    items, total = ResourceService(db).admin_list(page, page_size, category=category, keyword=keyword)
     data = [ResourceOut.model_validate(item).model_dump(by_alias=True) for item in items]
     return paginate(data, total, page, page_size)
 

@@ -20,7 +20,7 @@ from app.core.config import settings  # noqa: E402
 from app.core.security import hash_password  # noqa: E402
 from app.db.session import SessionLocal  # noqa: E402
 from app.models.counselor import Counselor  # noqa: E402
-from app.models.knowledge_document import KnowledgeDocument  # noqa: E402
+from app.models.knowledge import KnowledgeDocument  # noqa: E402
 from app.models.resource import Resource  # noqa: E402
 from app.models.user import User  # noqa: E402
 

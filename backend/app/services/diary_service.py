@@ -10,7 +10,7 @@ from sqlalchemy.orm import Session
 
 from app.core.exceptions import BadRequestError, NotFoundError, PermissionDeniedError
 from app.core.logging import get_logger
-from app.models import EmotionDiary
+from app.models import EmotionDiary, EmotionRecord
 from app.repositories.diary_repository import DiaryRepository
 from app.services import build_model, filter_payload, normalize_page
 from app.services.emotion_service import EmotionService
@@ -161,6 +161,13 @@ class DiaryService:
         return diary
 
     def delete(self, user, diary_id: int) -> None:
-        """删除日记。"""
+        """删除日记，并清理由日记生成的情绪记录。
+
+        emotion_records.diary_id 外键未配置级联删除，
+        需先删除关联记录，否则触发完整性约束错误。
+        """
         diary = self._get_owned(user, diary_id)
+        self.db.query(EmotionRecord).filter(
+            EmotionRecord.diary_id == diary_id
+        ).delete(synchronize_session=False)
         self.diary_repo.delete(diary)

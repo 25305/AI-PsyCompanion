@@ -36,7 +36,7 @@ const routes: RouteRecordRaw[] = [
       {
         path: 'history',
         name: 'ConversationHistory',
-        component: () => import('@/views/conversation/ConversationHistoryView.vue'),
+        component: () => import('@/views/chat/ConversationHistoryView.vue'),
         meta: { title: '历史会话' },
       },
       {
@@ -46,7 +46,7 @@ const routes: RouteRecordRaw[] = [
         meta: { title: '情绪日记' },
       },
       {
-        path: 'diary/new',
+        path: 'diary/create',
         name: 'DiaryCreate',
         component: () => import('@/views/diary/DiaryEditView.vue'),
         meta: { title: '写日记' },
@@ -93,34 +93,41 @@ const routes: RouteRecordRaw[] = [
       {
         path: 'counselors',
         name: 'AdminCounselors',
-        component: () => import('@/views/admin/AdminCounselorView.vue'),
+        component: () => import('@/views/admin/CounselorManageView.vue'),
         meta: { title: '咨询师管理' },
       },
       {
         path: 'students',
         name: 'AdminStudents',
-        component: () => import('@/views/admin/AdminStudentView.vue'),
+        component: () => import('@/views/admin/StudentManageView.vue'),
         meta: { title: '学生管理' },
       },
       {
         path: 'resources',
         name: 'AdminResources',
-        component: () => import('@/views/admin/AdminResourceView.vue'),
+        component: () => import('@/views/admin/ResourceManageView.vue'),
         meta: { title: '资源管理' },
       },
       {
         path: 'conversations',
         name: 'AdminConversations',
-        component: () => import('@/views/admin/AdminConversationView.vue'),
+        component: () => import('@/views/admin/ConversationRecordView.vue'),
         meta: { title: '对话记录' },
       },
       {
         path: 'emotion-archive',
         name: 'AdminEmotionArchive',
-        component: () => import('@/views/admin/AdminEmotionArchiveView.vue'),
+        component: () => import('@/views/admin/EmotionArchiveView.vue'),
         meta: { title: '情绪档案' },
       },
     ],
+  },
+
+  // ---------- 兜底：未匹配路由回到对话页，避免空白页 ----------
+  {
+    path: '/:pathMatch(.*)*',
+    name: 'NotFound',
+    redirect: '/chat',
   },
 ]
 

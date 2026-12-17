@@ -7,7 +7,7 @@ from sqlalchemy.orm import Session
 
 from app.core.exceptions import BadRequestError, NotFoundError, PermissionDeniedError
 from app.core.logging import get_logger
-from app.models import Conversation, Message
+from app.models import Conversation, EmotionRecord, Favorite, Message
 from app.repositories.conversation_repository import ConversationRepository
 from app.repositories.message_repository import MessageRepository
 from app.services import build_model, normalize_page
@@ -102,8 +102,38 @@ class ConversationService:
         return self.conversation_repo.update(conversation, data)
 
     def delete(self, user, conversation_id: int) -> None:
-        """删除会话。"""
+        """删除会话及其全部派生数据。
+
+        数据库外键未配置 ON DELETE CASCADE，需按
+        情绪记录 -> 消息收藏 -> 消息 -> 会话 的顺序显式清理，
+        避免触发约束完整性错误。
+        """
         conversation = self._get_owned(user, conversation_id)
+        message_ids = [
+            row[0]
+            for row in self.db.query(Message.id)
+            .filter(Message.conversation_id == conversation_id)
+            .all()
+        ]
+        # 1) 关联到会话的情绪记录（对话中识别产生）
+        self.db.query(EmotionRecord).filter(
+            EmotionRecord.conversation_id == conversation_id
+        ).delete(synchronize_session=False)
+        # 2) 仅关联到消息的情绪记录
+        if message_ids:
+            self.db.query(EmotionRecord).filter(
+                EmotionRecord.message_id.in_(message_ids)
+            ).delete(synchronize_session=False)
+            # 3) 指向这些消息的收藏（多态关联，无数据库外键）
+            self.db.query(Favorite).filter(
+                Favorite.target_type == "message",
+                Favorite.target_id.in_(message_ids),
+            ).delete(synchronize_session=False)
+        # 4) 会话下的全部消息
+        self.db.query(Message).filter(
+            Message.conversation_id == conversation_id
+        ).delete(synchronize_session=False)
+        # 5) 会话本体（仓储层负责提交）
         self.conversation_repo.delete(conversation)
 
     # ---------- 消息 ----------

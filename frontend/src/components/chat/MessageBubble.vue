@@ -11,15 +11,22 @@ const props = withDefaults(
   defineProps<{
     message: ChatMessage
     streaming?: boolean
+    /** 语音合成中，禁用播报按钮并显示加载 */
+    voiceLoading?: boolean
+    /** 是否展示“重新生成”（仅最后一条已完成的 AI 回复） */
+    canRegenerate?: boolean
   }>(),
   {
-    streaming: false
+    streaming: false,
+    voiceLoading: false,
+    canRegenerate: false
   }
 )
 
 const emit = defineEmits<{
   (e: 'favorite', message: ChatMessage): void
   (e: 'play', message: ChatMessage): void
+  (e: 'regenerate', message: ChatMessage): void
 }>()
 
 /** 是否为用户消息 */
@@ -53,6 +60,10 @@ function onFavorite(): void {
 
 function onPlay(): void {
   emit('play', props.message)
+}
+
+function onRegenerate(): void {
+  emit('regenerate', props.message)
 }
 </script>
 
@@ -97,7 +108,24 @@ function onPlay(): void {
 
       <div class="message-bubble__actions">
         <el-button link size="small" @click="onFavorite">收藏</el-button>
-        <el-button v-if="!isUser" link size="small" @click="onPlay">语音播报</el-button>
+        <el-button
+          v-if="!isUser && props.canRegenerate"
+          link
+          size="small"
+          :disabled="props.streaming"
+          @click="onRegenerate"
+        >
+          重新生成
+        </el-button>
+        <el-button
+          v-if="!isUser"
+          link
+          size="small"
+          :loading="props.voiceLoading"
+          @click="onPlay"
+        >
+          语音播报
+        </el-button>
       </div>
     </div>
   </div>

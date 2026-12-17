@@ -4,7 +4,7 @@
  */
 import { onMounted, ref } from 'vue'
 import { ElMessage } from 'element-plus'
-import type { Resource } from '@/types/resource'
+import type { FavoriteTargetType, Resource } from '@/types/resource'
 import { deleteFavorite, listFavorites } from '@/api/favorite'
 import { getResource } from '@/api/resource'
 import { formatDateTime, truncate } from '@/utils/format'
@@ -40,7 +40,7 @@ const list = ref<FavoriteItem[]>([])
 const total = ref(0)
 const page = ref(1)
 const pageSize = ref(10)
-const targetType = ref('')
+const targetType = ref<FavoriteTargetType | ''>('')
 const loading = ref(false)
 const deleteVisible = ref(false)
 const currentItem = ref<FavoriteItem | null>(null)

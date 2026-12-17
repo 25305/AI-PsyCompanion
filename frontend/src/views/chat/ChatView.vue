@@ -1,19 +1,21 @@
 <script setup lang="ts">
 /**
  * AI 对话页：左侧会话列表，右侧消息流。
- * 支持流式回复、工具状态、知识库引用与停止生成。
+ * 支持流式回复、工具状态、知识库引用、停止生成与重新生成。
  */
-import { computed, nextTick, onMounted, ref, watch } from 'vue'
+import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import { useChatStore } from '@/stores/chat'
 import { createConversation } from '@/api/conversation'
 import { createFavorite } from '@/api/favorite'
+import { revokeVoiceUrl, synthesizeMessageVoice } from '@/api/voice'
 import type { ChatMessage, RefItem } from '@/types/chat'
 import MessageBubble from '@/components/chat/MessageBubble.vue'
 import ChatInput from '@/components/chat/ChatInput.vue'
 import ToolStatus from '@/components/chat/ToolStatus.vue'
 import ReferenceCard from '@/components/chat/ReferenceCard.vue'
+import AudioPlayer from '@/components/chat/AudioPlayer.vue'
 import EmptyState from '@/components/common/EmptyState.vue'
 import { formatRelativeTime, truncate } from '@/utils/format'
 
@@ -23,6 +25,15 @@ const router = useRouter()
 
 const input = ref('')
 const scrollRef = ref<HTMLDivElement | null>(null)
+
+/** 移动端会话列表抽屉开关（桌面端固定展示，不受此状态影响） */
+const mobileConvOpen = ref(false)
+
+/** 语音播报弹窗与状态 */
+const voiceVisible = ref(false)
+const voiceLoadingId = ref<number | null>(null)
+const voiceUrl = ref<string | null>(null)
+const voiceTitle = ref('语音播报')
 
 /** 是否正在生成 */
 const streaming = computed(() => chatStore.streaming)
@@ -64,6 +75,30 @@ async function onStop(): Promise<void> {
   }
 }
 
+/** 仅最后一条已完成且有内容的 AI 回复允许“重新生成” */
+function canRegenerate(index: number, message: ChatMessage): boolean {
+  return (
+    message.role === 'assistant' &&
+    !chatStore.streaming &&
+    index === chatStore.messages.length - 1 &&
+    message.content.trim().length > 0
+  )
+}
+
+/** 重新生成最后一轮 AI 回复 */
+async function onRegenerate(): Promise<void> {
+  if (chatStore.streaming) return
+  try {
+    await chatStore.regenerate()
+    await nextTick()
+    scrollToBottom()
+  } catch (error) {
+    ElMessage.error(error instanceof Error ? error.message : '重新生成失败')
+  } finally {
+    void refreshConversations()
+  }
+}
+
 /** 刷新会话列表（不阻塞主流程） */
 async function refreshConversations(): Promise<void> {
   try {
@@ -75,6 +110,7 @@ async function refreshConversations(): Promise<void> {
 
 /** 新建会话 */
 async function onNewConversation(): Promise<void> {
+  mobileConvOpen.value = false
   try {
     const conversation = await createConversation({ title: '新的对话' })
     await refreshConversations()
@@ -89,6 +125,7 @@ async function onNewConversation(): Promise<void> {
 
 /** 切换会话 */
 async function onSelectConversation(id: number): Promise<void> {
+  mobileConvOpen.value = false
   if (chatStore.currentConversationId === id) {
     return
   }
@@ -122,9 +159,35 @@ async function onFavorite(message: ChatMessage): Promise<void> {
   }
 }
 
-/** 语音播报 */
-function onPlay(): void {
-  ElMessage.info('语音播报需先在服务端配置语音合成服务')
+/** 语音播报：请求后端合成 MP3，成功后在弹窗中播放 */
+async function onPlay(message: ChatMessage): Promise<void> {
+  const text = (message.content || '').trim()
+  if (!text) {
+    ElMessage.warning('该消息暂无内容可播报')
+    return
+  }
+  if (voiceLoadingId.value !== null) {
+    return
+  }
+  voiceLoadingId.value = message.id
+  try {
+    const url = await synthesizeMessageVoice(message.id > 0 ? message.id : 0, text)
+    revokeVoiceUrl(voiceUrl.value)
+    voiceUrl.value = url
+    voiceTitle.value = truncate(text, 24) || '语音播报'
+    voiceVisible.value = true
+  } catch (error) {
+    ElMessage.error(error instanceof Error ? error.message : '语音播放失败，请稍后重试')
+  } finally {
+    voiceLoadingId.value = null
+  }
+}
+
+/** 关闭语音弹窗时释放 ObjectURL */
+function onVoiceDialogClose(): void {
+  voiceVisible.value = false
+  revokeVoiceUrl(voiceUrl.value)
+  voiceUrl.value = null
 }
 
 /** 查看引用详情 */
@@ -147,6 +210,10 @@ onMounted(async () => {
   }
 })
 
+onBeforeUnmount(() => {
+  revokeVoiceUrl(voiceUrl.value)
+})
+
 watch(
   () => chatStore.messages,
   () => {
@@ -158,10 +225,27 @@ watch(
 
 <template>
   <div class="chat-view">
-    <aside class="chat-view__sidebar">
+    <!-- 移动端会话抽屉遮罩 -->
+    <div
+      v-if="mobileConvOpen"
+      class="chat-view__mask"
+      @click="mobileConvOpen = false"
+    />
+    <aside class="chat-view__sidebar" :class="{ 'is-open': mobileConvOpen }">
       <div class="chat-view__sidebar-head">
         <span class="chat-view__sidebar-title">我的会话</span>
-        <el-button type="primary" size="small" @click="onNewConversation">新建</el-button>
+        <div class="chat-view__sidebar-actions">
+          <el-button type="primary" size="small" @click="onNewConversation">新建</el-button>
+          <el-button
+            class="chat-view__sidebar-close"
+            text
+            size="small"
+            aria-label="关闭会话列表"
+            @click="mobileConvOpen = false"
+          >
+            关闭
+          </el-button>
+        </div>
       </div>
 
       <ul class="chat-view__conversation-list">
@@ -191,9 +275,18 @@ watch(
 
     <section class="chat-view__main">
       <header class="chat-view__header">
-        <div>
-          <h2 class="aec-page-title">情绪陪伴对话</h2>
-          <p class="aec-page-subtitle">AI 会识别你的情绪并给出陪伴式回应</p>
+        <div class="chat-view__heading">
+          <el-button
+            class="chat-view__conv-toggle"
+            size="small"
+            @click="mobileConvOpen = true"
+          >
+            会话列表
+          </el-button>
+          <div>
+            <h2 class="aec-page-title">情绪陪伴对话</h2>
+            <p class="aec-page-subtitle">AI 会识别你的情绪并给出陪伴式回应</p>
+          </div>
         </div>
         <el-tag v-if="streaming" type="primary" effect="plain">正在生成…</el-tag>
       </header>
@@ -209,8 +302,11 @@ watch(
           :key="message.id || index"
           :message="message"
           :streaming="streaming && index === chatStore.messages.length - 1 && message.role === 'assistant'"
+          :voice-loading="voiceLoadingId === message.id"
+          :can-regenerate="canRegenerate(index, message)"
           @favorite="onFavorite"
           @play="onPlay"
+          @regenerate="onRegenerate"
         />
 
         <ToolStatus v-if="chatStore.toolStatus.length > 0" :tools="chatStore.toolStatus" />
@@ -228,6 +324,16 @@ watch(
         @stop="onStop"
       />
     </section>
+
+    <el-dialog
+      v-model="voiceVisible"
+      :title="voiceTitle"
+      width="420px"
+      append-to-body
+      @close="onVoiceDialogClose"
+    >
+      <AudioPlayer v-if="voiceUrl" :src="voiceUrl" autoplay />
+    </el-dialog>
   </div>
 </template>
 
@@ -330,9 +436,82 @@ watch(
   border-bottom: 1px solid var(--aec-border);
 }
 
+.chat-view__heading {
+  display: flex;
+  align-items: center;
+  gap: var(--aec-space-sm);
+  min-width: 0;
+}
+
+.chat-view__conv-toggle {
+  display: none;
+  flex-shrink: 0;
+}
+
+.chat-view__sidebar-actions {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.chat-view__sidebar-close {
+  display: none;
+}
+
+.chat-view__mask {
+  display: none;
+}
+
 .chat-view__messages {
   flex: 1;
   padding: var(--aec-space-lg);
   overflow-y: auto;
+}
+
+/* 移动端：会话列表变为左侧抽屉，聊天主区占满宽度 */
+@media (max-width: 768px) {
+  .chat-view__conv-toggle {
+    display: inline-flex;
+  }
+
+  .chat-view__sidebar-close {
+    display: inline-flex;
+  }
+
+  .chat-view__sidebar {
+    position: fixed;
+    top: 56px;
+    left: 0;
+    bottom: 0;
+    width: 264px;
+    max-width: 82vw;
+    z-index: 2001;
+    transform: translateX(-100%);
+    transition: transform 0.25s ease;
+    box-shadow: var(--el-box-shadow);
+  }
+
+  .chat-view__sidebar.is-open {
+    transform: translateX(0);
+  }
+
+  .chat-view__mask {
+    display: block;
+    position: fixed;
+    top: 56px;
+    right: 0;
+    bottom: 0;
+    left: 0;
+    z-index: 2000;
+    background: rgba(0, 0, 0, 0.35);
+  }
+
+  .chat-view__header {
+    padding: 10px 12px;
+  }
+
+  .chat-view__messages {
+    padding: 12px;
+  }
 }
 </style>

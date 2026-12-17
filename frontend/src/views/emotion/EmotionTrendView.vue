@@ -14,6 +14,7 @@ import { EMOTION_COLOR_MAP } from '@/constants/emotion'
 import { formatDateTime } from '@/utils/format'
 import EmotionLineChart from '@/components/charts/EmotionLineChart.vue'
 import EmotionCategoryChart from '@/components/charts/EmotionCategoryChart.vue'
+import EmotionCalendar from '@/components/charts/EmotionCalendar.vue'
 import LoadingSkeleton from '@/components/common/LoadingSkeleton.vue'
 import EmptyState from '@/components/common/EmptyState.vue'
 
@@ -28,6 +29,9 @@ const recordsLoading = ref(false)
 const trend = ref<EmotionTrendResult | null>(null)
 const category = ref<EmotionCategoryResult | null>(null)
 const records = ref<EmotionRecord[]>([])
+/** 打卡日历固定展示近 30 天，不受周/月切换影响 */
+const calendarPoints = ref<EmotionTrendPoint[]>([])
+const calendarLoading = ref(false)
 
 /** 趋势数据点 */
 const points = computed<EmotionTrendPoint[]>(() => trend.value?.points || [])
@@ -87,6 +91,20 @@ async function loadRecords(): Promise<void> {
   }
 }
 
+/** 加载打卡日历（近 30 天逐日强度） */
+async function loadCalendar(): Promise<void> {
+  calendarLoading.value = true
+  try {
+    const result = await getEmotionTrend('month')
+    calendarPoints.value = result.points || []
+  } catch (error) {
+    ElMessage.error(error instanceof Error ? error.message : '打卡日历加载失败')
+    calendarPoints.value = []
+  } finally {
+    calendarLoading.value = false
+  }
+}
+
 /** 切换时间范围 */
 function onRangeChange(value: string | number | boolean | undefined): void {
   if (value === 'week' || value === 'month') {
@@ -107,6 +125,7 @@ onMounted(() => {
   void loadTrend()
   void loadCategory()
   void loadRecords()
+  void loadCalendar()
 })
 </script>
 
@@ -150,6 +169,12 @@ onMounted(() => {
         <LoadingSkeleton v-if="categoryLoading" :rows="4" />
         <EmotionCategoryChart v-else :data="categoryItems" />
       </div>
+    </div>
+
+    <div class="aec-card trend-calendar">
+      <h3 class="trend-card__title">情绪打卡日历（近 30 天）</h3>
+      <LoadingSkeleton v-if="calendarLoading" :rows="4" />
+      <EmotionCalendar v-else :data="calendarPoints" />
     </div>
 
     <div class="aec-card">

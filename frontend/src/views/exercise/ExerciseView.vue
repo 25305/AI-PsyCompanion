@@ -4,7 +4,12 @@
  */
 import { computed, onMounted, ref } from 'vue'
 import { ElMessage } from 'element-plus'
-import { clearExerciseRecords, listExerciseRecords, saveExerciseRecord } from '@/api/exercise'
+import {
+  clearExerciseRecords,
+  listExerciseRecords,
+  saveExerciseRecord,
+  type ExerciseRecord
+} from '@/api/exercise'
 import { formatDateTime } from '@/utils/format'
 import BreathingAnimation from '@/components/exercise/BreathingAnimation.vue'
 import ExerciseTimer from '@/components/exercise/ExerciseTimer.vue'
@@ -21,15 +26,6 @@ interface ExerciseItem {
   /** cycle 按 4-7-8 节奏切换阶段，rest 只做放松 */
   mode: 'cycle' | 'rest'
   steps: string
-}
-
-interface ExerciseRecordItem {
-  id: string
-  name: string
-  duration: number
-  scoreBefore: number
-  scoreAfter: number
-  createdAt: string
 }
 
 const EXERCISES: ExerciseItem[] = [
@@ -72,7 +68,7 @@ const phase = ref<Phase>('rest')
 const finished = ref(false)
 const scoreBefore = ref(50)
 const scoreAfter = ref(50)
-const records = ref<ExerciseRecordItem[]>([])
+const records = ref<ExerciseRecord[]>([])
 const saving = ref(false)
 const clearVisible = ref(false)
 
@@ -179,8 +175,8 @@ async function onSave(): Promise<void> {
 /** 加载练习记录 */
 async function loadRecords(): Promise<void> {
   try {
-    const result = await listExerciseRecords()
-    records.value = (result as ExerciseRecordItem[]) || []
+    const result = listExerciseRecords()
+    records.value = result || []
   } catch {
     records.value = []
   }

@@ -101,22 +101,65 @@ export const useChatStore = defineStore('chat', {
       const text = content.trim()
       if (!text || this.streaming) return
 
-      this.streaming = true
       this.toolStatus = []
       this.references = []
 
       const conversationId = this.currentConversationId ?? undefined
-      const timestamp = new Date().toISOString()
+      this.appendUserMessage(text, conversationId ?? 0)
+      this.startAssistantStream(text, conversationId)
+    },
 
-      // 用户消息
+    /**
+     * 基于上一轮用户提问重新生成 AI 回复（任务 2-03）。
+     * 保留原用户气泡，仅替换最后一条助手回复；复用 /chat/stream，
+     * 后端会追加新一轮消息，待后端提供专用 regenerate 端点后可无缝切换。
+     */
+    async regenerate(): Promise<void> {
+      if (this.streaming) return
+
+      const assistantIndex = this.findLastAssistantIndex()
+      if (assistantIndex === -1) {
+        ElMessage.warning('暂无可重新生成的回复')
+        return
+      }
+
+      let userText = ''
+      for (let i = assistantIndex - 1; i >= 0; i--) {
+        if (this.messages[i].role === 'user') {
+          userText = this.messages[i].content
+          break
+        }
+      }
+      if (!userText.trim()) {
+        ElMessage.warning('没有找到对应的用户提问，无法重新生成')
+        return
+      }
+
+      // 移除旧的助手回复与过程状态，沿用当前会话重新请求
+      this.messages.splice(assistantIndex, 1)
+      this.toolStatus = []
+      this.references = []
+      const conversationId = this.currentConversationId ?? undefined
+      this.startAssistantStream(userText.trim(), conversationId)
+    },
+
+    /** 追加一条本地用户消息 */
+    appendUserMessage(text: string, conversationId: number): void {
       this.messages.push({
         id: -Date.now(),
-        conversationId: conversationId ?? 0,
+        conversationId,
         role: 'user',
         content: text,
         tokens: 0,
-        createdAt: timestamp,
+        createdAt: new Date().toISOString(),
       })
+    },
+
+    /** 追加助手占位消息并启动 SSE 流式接收 */
+    startAssistantStream(text: string, conversationId?: number): void {
+      this.streaming = true
+      const timestamp = new Date().toISOString()
+
       // AI 回复占位，后续按 delta 追加
       this.messages.push({
         id: -(Date.now() + 1),
@@ -149,6 +192,14 @@ export const useChatStore = defineStore('chat', {
           void this.loadConversations()
         },
       })
+    },
+
+    /** 查找最后一条助手消息的下标，不存在时返回 -1 */
+    findLastAssistantIndex(): number {
+      for (let i = this.messages.length - 1; i >= 0; i--) {
+        if (this.messages[i].role === 'assistant') return i
+      }
+      return -1
     },
 
     /** 停止生成 */
