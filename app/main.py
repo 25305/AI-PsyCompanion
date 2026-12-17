@@ -1,5 +1,6 @@
 """FastAPI 应用入口:注册路由、统一异常处理与 CORS。"""
 import logging
+from contextlib import asynccontextmanager
 
 from fastapi import FastAPI, Request
 from fastapi.exceptions import RequestValidationError
@@ -11,10 +12,27 @@ from .core.errors import BizError
 
 logger = logging.getLogger("psy_assistant")
 
+
+@asynccontextmanager
+async def lifespan(app: FastAPI):
+    """启动时加载知识库检索索引。"""
+    from .database import SessionLocal
+    from .rag.index import knowledge_index
+
+    db = SessionLocal()
+    try:
+        n = knowledge_index.reload(db)
+        logger.info("知识库索引加载完成,切片数 %d", n)
+    finally:
+        db.close()
+    yield
+
+
 app = FastAPI(
     title="AI 心理咨询与情感陪伴助手",
     description="综合实训项目后端接口(任务书 3-01 ~ 3-10)",
     version="1.0.0",
+    lifespan=lifespan,
 )
 
 # 开发环境放开跨域,便于前端联调
